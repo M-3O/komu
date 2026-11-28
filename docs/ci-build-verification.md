@@ -4,15 +4,18 @@ The build.yml workflow uses a fresh ubuntu-24.04 runner and supported Node 24 LT
 Node 24 meets the locked requirements for Next.js 16.4.3, Prisma 6.19.3,
 Vitest 5.0.3, and tsx 4.23.15. The repository previously had no Node engine/version
 pin; CI explicitly selects the Node 24 major so security/patch releases can advance.
-The existing package scripts and dependency versions are unchanged by this task.
 
 Checkout and setup-node use full commit SHAs verified against the official v6
 tags. The workflow token has contents:read only; checkout does not persist its
 credentials. There are no repository secrets, environments, deployment actions,
-artifact uploads, database services, migrations, or command registration calls.
+artifact uploads, or command registration calls.
 It uses pull_request, not pull_request_target.
 
-The workflow runs, in order:
+A separate integration job provisions a temporary PostgreSQL service, checks
+suite discovery, and runs preparation and the general suite twice. Its test
+database and credentials exist only for that job.
+
+The build job runs, in order:
 
 1. npm ci --include=dev --no-audit --no-fund
 2. npx --no-install prisma generate
@@ -166,7 +169,7 @@ release and hosting approval are complete.
 | New | docs/local-neon-test.md | Operator/release documentation |
 | New | docs/neon-connectivity.md | Operator/release documentation |
 | New | docs/payout-postgres-testing.md | Operator/release documentation |
-| New | prisma/migrations/20261029120000_challenge_completion_announcements/migration.sql | Schema contract and existing announcement migration; never applied by CI |
+| New | prisma/migrations/20261029120000_challenge_completion_announcements/migration.sql | Schema contract and existing announcement migration, exercised on CI's disposable database |
 | New | scripts/diagnose-neon.ts | Operator-only connectivity command; never invoked by CI |
 | New | src/app/dashboard/challenges/actions.test.ts | Offline tests, transaction model, or operator-only preflight helper |
 | New | src/bot/bootstrap.test.ts | Offline tests, transaction model, or operator-only preflight helper |

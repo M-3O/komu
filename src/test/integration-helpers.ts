@@ -1,16 +1,14 @@
 /**
  * Shared helpers for integration tests.
  *
- * Every test needs a guild, and Komu is single-tenant: `prisma.guild.findFirst`
- * returns the one connected server. Rather than each test fighting over the
- * same rows, a test uses unique Discord ids for everything it creates and
- * removes them afterwards.
+ * Tests that share the prepared fixture look it up by its synthetic Discord ID.
  *
  * Cleanup is best-effort and ordered children-first, because the foreign keys
  * cascade but an explicit order makes a failure readable.
  */
 
 import { prisma } from "@/lib/db";
+import { INTEGRATION_GUILD_DISCORD_ID } from "./integration-database";
 
 /** A fake Discord snowflake. Nothing is ever sent to Discord in these tests. */
 export function fakeDiscordId(seed: number): string {
@@ -19,14 +17,14 @@ export function fakeDiscordId(seed: number): string {
 
 /** The one guild these tests run against. */
 export async function requireGuild() {
-  const guild = await prisma.guild.findFirst({
-    orderBy: { createdAt: "asc" },
+  const guild = await prisma.guild.findUnique({
+    where: { discordId: INTEGRATION_GUILD_DISCORD_ID },
     select: { id: true, name: true, xpEnabled: true },
   });
 
   if (!guild) {
     throw new Error(
-      "No guild is connected. Run `npm run db:seed` before the integration tests.",
+      "Integration fixture missing. Run npm run test:integration:prepare.",
     );
   }
 

@@ -17,6 +17,8 @@
     "db:reset": "prisma migrate reset",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:integration:prepare": "prisma migrate deploy --config src/test/integration-prisma.config.ts && tsx scripts/prepare-integration-fixtures.ts",
+    "test:discovery": "node scripts/check-test-discovery.mjs",
     "test:payout:postgres": "vitest run --config vitest.payout.config.ts",
     "test:tiktok:postgres": "vitest run --config vitest.tiktok-postgres.config.ts",
     "diagnose:neon": "tsx scripts/diagnose-neon.ts",

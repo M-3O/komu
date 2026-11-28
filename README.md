@@ -59,7 +59,7 @@ The dashboard is at <http://localhost:3000/dashboard>.
 | `npm run lint`        | ESLint                                      |
 | `npm run typecheck`   | Generate route types, then typecheck         |
 | `npm test`            | Unit tests                                  |
-| `npm run test:integration` | Integration tests, needs a database    |
+| `npm run test:integration` | General tests on disposable local PostgreSQL |
 | `npm run check:bot`   | Verify the bot's imports load cleanly        |
 | `npm run verify`      | Everything above, plus a production build    |
 | `npm run db:migrate`  | Create and apply a migration in development |
@@ -929,12 +929,14 @@ to `Bob's Stream` before it reaches Discord.
 
 ## Tests
 
-Two suites, because they need different things.
+Choose the runner for the database boundary under test.
 
 | Command | Needs | What it covers |
 | ------- | ----- | -------------- |
 | `npm test` | nothing | Pure logic: level maths, eligibility rules, normalisation, validation |
-| `npm run test:integration` | `DATABASE_URL` | Constraints, transactions and one-shot guarantees |
+| `npm run test:integration` | `KOMU_INTEGRATION_DATABASE_URL` | General PostgreSQL constraints, transactions, and concurrency |
+| `npm run test:tiktok:postgres` | [Disposable TikTok database](docs/tiktok-postgres-integration-testing.md) | OAuth and revocation persistence |
+| `npm run test:payout:postgres` | [Verified payout test target](docs/payout-postgres-testing.md) | Atomic challenge payout |
 
 `npm test` runs on every commit and needs nothing. Integration tests need a
 real database because the things they check are only answerable against one:
@@ -948,9 +950,35 @@ announcement queries, and bounded final-mark retries. The outbound-request guard
 also has focused checks for bare, `globalThis`, `window`, and Discord.js method
 calls.
 
-**Integration tests write, so point them at a development database.** Each test
-builds its own rows from a unique seed and removes them afterwards, and the
-suite runs serially, but it is not safe against production.
+### Run the general integration suite locally
+
+Use Node 24 and a fresh PowerShell session. The commands below start a disposable
+PostgreSQL 16 container on loopback with a test-only password. If you already
+run local PostgreSQL, create an empty database named `komu_integration_disposable`
+owned by a test role and substitute its loopback URL.
+
+```powershell
+$env:POSTGRES_PASSWORD = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+docker run --rm -d --name komu-integration-pg -p 127.0.0.1:55432:5432 -e POSTGRES_DB=komu_integration_disposable -e POSTGRES_USER=komu_test -e POSTGRES_PASSWORD postgres:16
+docker exec komu-integration-pg pg_isready -h 127.0.0.1 -U komu_test -d komu_integration_disposable
+# Once pg_isready reports "accepting connections":
+$env:KOMU_INTEGRATION_DATABASE_URL = "postgresql://komu_test:${env:POSTGRES_PASSWORD}@127.0.0.1:55432/komu_integration_disposable"
+Remove-Item Env:POSTGRES_PASSWORD
+npm run build:bot
+npm run test:integration:prepare
+npm run test:integration
+```
+
+`build:bot` generates the Prisma client. Preparation applies existing migrations
+and upserts the synthetic guild and streaming account. Both preparation and the
+test run accept only the named loopback target and refuse inherited application
+or other suite database settings. Leave the dedicated URL in the test shell,
+outside dotenv files. Stop the example container with `docker stop komu-integration-pg`
+when finished.
+
+Pull-request CI checks test discovery, then runs preparation and the general suite
+twice against a fresh PostgreSQL service. Run `npm run test:discovery` locally
+to check which runner owns each integration file without connecting to a database.
 
 ### The bugs they exist to catch
 

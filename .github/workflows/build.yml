@@ -11,6 +11,39 @@ permissions:
   contents: read
 
 jobs:
+  integration:
+    name: Disposable PostgreSQL integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm ci --include=dev --no-audit --no-fund
+      - run: npm run build:bot
+      - run: npm run test:discovery
+      - name: Verify fresh preparation and repeatability
+        env:
+          POSTGRES_DB: komu_integration_disposable
+          POSTGRES_USER: komu_test
+        run: |
+          POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          export POSTGRES_PASSWORD
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          docker run --rm -d --name komu-integration-pg -p 127.0.0.1:55432:5432 \
+            -e POSTGRES_DB -e POSTGRES_USER -e POSTGRES_PASSWORD postgres:16
+          trap 'docker stop komu-integration-pg >/dev/null' EXIT
+          timeout 60 bash -c 'until docker exec komu-integration-pg pg_isready -q -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 1; done'
+          export KOMU_INTEGRATION_DATABASE_URL="postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:55432/$POSTGRES_DB"
+          for pass in 1 2; do
+            npm run test:integration:prepare
+            npm run test:integration
+          done
+
   verify:
     name: Linux / Node 24
     runs-on: ubuntu-24.04

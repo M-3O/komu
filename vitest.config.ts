@@ -8,9 +8,10 @@ import { defineConfig } from "vitest/config";
  * are safe to run on every commit.
  *
  * Integration tests live in `vitest.integration.config.ts` and are a separate
- * script, because they need DATABASE_URL and write to a real database.
+ * script, because they write to disposable PostgreSQL.
  */
 export default defineConfig({
+  envDir: false,
   test: {
     include: ["src/**/*.test.ts"],
     // `*.integration.test.ts` also matches `*.test.ts`, so it has to be
