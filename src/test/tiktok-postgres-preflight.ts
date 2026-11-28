@@ -1,3 +1,5 @@
+import { disposablePostgresUrl } from "./disposable-postgres";
+
 const LOCAL_TARGET = "local-disposable";
 const DISPOSABLE_DATABASE = "komu_tiktok_disposable";
 const SYNTHETIC_AUTH_SECRET = "local-only-tiktok-postgres-test-secret";
@@ -35,49 +37,8 @@ export function tiktokPostgresUrl(
     return fail();
   }
 
-  const value = env.KOMU_TIKTOK_DATABASE_URL;
-  if (!value || value !== value.trim() || /\s|%(?![\da-f]{2})/i.test(value)) {
-    return fail();
-  }
-
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return fail();
-  }
-
-  const host = url.hostname.toLowerCase();
-  let database: string;
-  try {
-    database = decodeURIComponent(url.pathname.slice(1));
-  } catch {
-    return fail();
-  }
-  if (
-    !["postgres:", "postgresql:"].includes(url.protocol) ||
-    !["localhost", "127.0.0.1", "[::1]"].includes(host) ||
-    database !== DISPOSABLE_DATABASE ||
-    url.hash ||
-    url.username === "" ||
-    url.searchParams.getAll("schema").some((schema) => schema !== "public") ||
-    url.searchParams.getAll("sslmode").some((sslmode) => sslmode !== "disable")
-  ) {
-    return fail();
-  }
-
-  const allowedParameters = new Set([
-    "schema",
-    "sslmode",
-    "connection_limit",
-    "pool_timeout",
-    "connect_timeout",
-  ]);
-  for (const key of url.searchParams.keys()) {
-    if (!allowedParameters.has(key) || url.searchParams.getAll(key).length !== 1) {
-      return fail();
-    }
-  }
+  const value = disposablePostgresUrl(env.KOMU_TIKTOK_DATABASE_URL, DISPOSABLE_DATABASE);
+  if (!value) return fail();
 
   // The suite overwrites these with synthetic values before importing Prisma
   // consumers. An inherited real secret must never be used in local tests.
